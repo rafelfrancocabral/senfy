@@ -187,6 +187,40 @@
     #resumo .resumo-card .panel-head p { font-size: .82rem; }
     @media (max-width: 1000px) { #resumo .resumo-grid { grid-template-columns: 1fr; } }
 
+    /* Impacto das campanhas (Resumo) */
+    .campaign-impact { display: grid; grid-template-columns: minmax(220px, .9fr) 1.6fr; gap: 1.2rem; align-items: stretch; }
+    .campaign-impact-hero {
+      padding: 1rem 1.1rem; border-radius: 16px;
+      background: linear-gradient(180deg, color-mix(in oklab, var(--primary) 10%, var(--surface)), var(--surface));
+      border: 1px solid color-mix(in oklab, var(--primary) 18%, var(--border));
+    }
+    .campaign-impact-label { margin: 0 0 .35rem; font-size: .76rem; font-weight: 800; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); }
+    .campaign-impact-value { margin: 0; font-size: clamp(1.8rem, 3vw, 2.4rem); line-height: 1; font-weight: 800; letter-spacing: -.04em; color: var(--text); font-variant-numeric: tabular-nums; }
+    .campaign-impact-value.is-positive { color: #1f7a45; }
+    .campaign-impact-value.is-negative { color: #b45309; }
+    .campaign-impact-note { margin: .6rem 0 0; font-size: .82rem; color: var(--muted); line-height: 1.45; }
+    .campaign-impact-compare { display: grid; gap: .9rem; align-content: center; }
+    .campaign-compare-col { padding: .15rem 0; }
+    .campaign-compare-top { display: flex; justify-content: space-between; gap: 1rem; align-items: baseline; margin-bottom: .45rem; }
+    .campaign-compare-name { display: inline-flex; align-items: center; gap: .5rem; font-size: .88rem; font-weight: 700; color: var(--text); }
+    .campaign-compare-top strong { font-size: 1rem; font-variant-numeric: tabular-nums; color: var(--text); }
+    .campaign-dot { width: 10px; height: 10px; border-radius: 999px; background: linear-gradient(135deg, var(--green-500, #2F7D5B), var(--green-700, #145A3A)); box-shadow: 0 0 0 4px color-mix(in oklab, var(--primary) 10%, transparent); }
+    .campaign-dot.muted { background: #b9c6bb; box-shadow: none; }
+    .campaign-compare-bar { height: 10px; border-radius: 999px; background: color-mix(in oklab, var(--border) 70%, #fff); overflow: hidden; }
+    .campaign-compare-bar span { display: block; height: 100%; width: 0%; border-radius: inherit; background: linear-gradient(90deg, var(--green-500, #2F7D5B), #7ccf7a); transition: width .5s ease; }
+    .campaign-compare-bar.muted span { background: linear-gradient(90deg, #9aa89f, #c2ccc5); }
+    .campaign-compare-meta { display: flex; flex-wrap: wrap; gap: .35rem .9rem; margin-top: .45rem; font-size: .76rem; color: var(--muted); font-weight: 600; }
+    .campaign-impact-foot { margin: .9rem 0 0; font-size: .76rem; color: var(--muted); }
+    .campaign-impact-card .pill { display: inline-flex; align-items: center; padding: .3rem .65rem; border-radius: 999px; background: var(--surface-alt); border: 1px solid var(--border); font-size: .72rem; font-weight: 800; color: var(--muted); white-space: nowrap; }
+    .campaign-impact-card .pill.is-positive { color: #1f7a45; background: #ecf8f0; border-color: #bfe3ca; }
+    .campaign-impact-card .pill.is-negative { color: #b45309; background: #fffbeb; border-color: #fde68a; }
+    html[data-theme="dark"] .campaign-impact-value.is-positive { color: #7BE0A3; }
+    html[data-theme="dark"] .campaign-impact-value.is-negative { color: #fbbf24; }
+    html[data-theme="dark"] .campaign-dot.muted { background: #4b5d53; }
+    html[data-theme="dark"] .campaign-impact-card .pill.is-positive { color: #7BE0A3; background: #10271A; border-color: #1f4a31; }
+    html[data-theme="dark"] .campaign-impact-card .pill.is-negative { color: #fbbf24; background: #2a2312; border-color: #5a4a1a; }
+    @media (max-width: 900px) { .campaign-impact { grid-template-columns: 1fr; } }
+
     #resumo .resumo-chart-wrap { position: relative; margin-top: .5rem; }
     #resumo .resumo-chart { width: 100%; height: 240px; display: block; overflow: visible; }
     #resumo .resumo-chart .grid line { stroke: var(--border); stroke-dasharray: 3 5; }
@@ -1365,6 +1399,50 @@
                 <span class="stat-trend" id="stat-redemptions-total-trend"></span>
               </article>
             </div>
+          </article>
+
+          <article class="panel resumo-card campaign-impact-card" id="campaign-impact-card">
+            <div class="panel-head">
+              <div>
+                <h2>Impacto das campanhas</h2>
+                <p id="campaign-impact-hint">Faturamento em dias com campanha vs. dias normais</p>
+              </div>
+              <span class="pill" id="campaign-impact-pill">Período</span>
+            </div>
+            <div class="campaign-impact">
+              <div class="campaign-impact-hero">
+                <p class="campaign-impact-label">Vendas incrementais estimadas</p>
+                <p class="campaign-impact-value" id="campaign-lift-value">R$ 0,00</p>
+                <p class="campaign-impact-note" id="campaign-lift-note">Comparação pela média diária no período selecionado.</p>
+              </div>
+              <div class="campaign-impact-compare">
+                <div class="campaign-compare-col is-campaign">
+                  <div class="campaign-compare-top">
+                    <span class="campaign-compare-name"><i class="campaign-dot" aria-hidden="true"></i>Com campanha</span>
+                    <strong id="campaign-sales-total">R$ 0,00</strong>
+                  </div>
+                  <div class="campaign-compare-bar"><span id="campaign-bar" style="width:0%"></span></div>
+                  <div class="campaign-compare-meta">
+                    <span id="campaign-days">0 dias</span>
+                    <span id="campaign-avg">R$ 0,00/dia</span>
+                    <span id="campaign-count">0 vendas</span>
+                  </div>
+                </div>
+                <div class="campaign-compare-col">
+                  <div class="campaign-compare-top">
+                    <span class="campaign-compare-name"><i class="campaign-dot muted" aria-hidden="true"></i>Sem campanha</span>
+                    <strong id="normal-sales-total">R$ 0,00</strong>
+                  </div>
+                  <div class="campaign-compare-bar muted"><span id="normal-bar" style="width:0%"></span></div>
+                  <div class="campaign-compare-meta">
+                    <span id="normal-days">0 dias</span>
+                    <span id="normal-avg">R$ 0,00/dia</span>
+                    <span id="normal-count">0 vendas</span>
+                  </div>
+                </div>
+              </div>
+            </div>
+            <p class="campaign-impact-foot" id="campaign-impact-foot">Dica: marque campanhas (pontos x2, brindes etc.) para medir o retorno real.</p>
           </article>
 
           <div class="resumo-grid">

@@ -329,6 +329,121 @@
     renderHeatmap(period);
   };
 
+  // Impacto das campanhas (Resumo)
+  let currentPeriod = '30d';
+  const periodDays = { hoje: 1, '7d': 7, '15d': 15, '30d': 30, '90d': 90, '365d': 365 };
+
+  const saleDate = (sale) => {
+    const raw = sale && sale.date ? String(sale.date) : '';
+    const d = new Date(raw);
+    return Number.isNaN(d.getTime()) ? null : d;
+  };
+
+  const salesInPeriod = (period) => {
+    const days = periodDays[period];
+    const list = Array.isArray(sales) ? sales : [];
+    if (!days || days === Infinity) return list.slice();
+    const now = new Date();
+    const start = new Date(now);
+    start.setHours(0, 0, 0, 0);
+    start.setDate(start.getDate() - (days - 1));
+    return list.filter((sale) => {
+      const d = saleDate(sale);
+      return d && d >= start && d <= now;
+    });
+  };
+
+  const sumSales = (list) => list.reduce((acc, s) => acc + (Number(s.value) || 0), 0);
+  const uniqueDays = (list) => {
+    const keys = new Set();
+    list.forEach((s) => {
+      const d = saleDate(s);
+      if (d) keys.add(d.toISOString().slice(0, 10));
+    });
+    return Math.max(keys.size, 0);
+  };
+
+  const renderCampaignImpact = (period) => {
+    const card = document.getElementById('campaign-impact-card');
+    if (!card) return;
+    const label = periodLabels[period] || period;
+    const pill = document.getElementById('campaign-impact-pill');
+    const hint = document.getElementById('campaign-impact-hint');
+    const foot = document.getElementById('campaign-impact-foot');
+    const liftValueEl = document.getElementById('campaign-lift-value');
+    const liftNoteEl = document.getElementById('campaign-lift-note');
+
+    let list = salesInPeriod(period);
+    let usedFallback = false;
+    if (!list.length && Array.isArray(sales) && sales.length) {
+      list = sales.slice();
+      usedFallback = true;
+    }
+
+    const campaignSales = list.filter((s) => Number(s.multiplier || 1) > 1);
+    const normalSales = list.filter((s) => Number(s.multiplier || 1) <= 1);
+    const campTotal = sumSales(campaignSales);
+    const normTotal = sumSales(normalSales);
+    const campDays = uniqueDays(campaignSales);
+    const normDays = uniqueDays(normalSales);
+    const campAvg = campDays ? campTotal / campDays : 0;
+    const normAvg = normDays ? normTotal / normDays : 0;
+    const lift = (campDays && normDays) ? (campAvg - normAvg) * campDays : 0;
+    const liftPct = (campDays && normDays && normAvg > 0) ? ((campAvg / normAvg) - 1) * 100 : null;
+
+    if (pill) {
+      pill.textContent = usedFallback ? `Todas as vendas` : label;
+      pill.className = 'pill' + (lift > 0 ? ' is-positive' : lift < 0 ? ' is-negative' : '');
+    }
+    if (hint) hint.textContent = usedFallback
+      ? 'Sem vendas no período selecionado; mostrando todas as vendas registradas.'
+      : 'Faturamento em dias com campanha vs. dias normais';
+
+    if (liftValueEl) {
+      const sign = lift > 0 ? '+' : (lift < 0 ? '−' : '');
+      liftValueEl.textContent = `${sign} ${formatCurrency(Math.abs(lift))}`;
+      liftValueEl.className = 'campaign-impact-value' + (lift > 0 ? ' is-positive' : lift < 0 ? ' is-negative' : '');
+    }
+    if (liftNoteEl) {
+      if (!list.length) {
+        liftNoteEl.textContent = 'Registre vendas para medir o retorno das campanhas.';
+      } else if (!campaignSales.length) {
+        liftNoteEl.textContent = 'Nenhuma venda com campanha no período. Ative pontos x1,5/x2 ou registre uma venda em campanha.';
+      } else if (!normDays) {
+        liftNoteEl.textContent = 'Há vendas em campanha, mas faltam dias normais para comparar.';
+      } else {
+        const pct = liftPct !== null ? ` (${liftPct > 0 ? '+' : ''}${liftPct.toFixed(1).replace('.', ',')}%)` : '';
+        liftNoteEl.textContent = `Estimativa: ${formatCurrency(campAvg)}/dia com campanha vs ${formatCurrency(normAvg)}/dia sem campanha${pct}.`;
+      }
+    }
+
+    const setText = (id, value) => { const el = document.getElementById(id); if (el) el.textContent = value; };
+    setText('campaign-sales-total', formatCurrency(campTotal));
+    setText('normal-sales-total', formatCurrency(normTotal));
+    setText('campaign-days', `${campDays} ${campDays === 1 ? 'dia' : 'dias'}`);
+    setText('normal-days', `${normDays} ${normDays === 1 ? 'dia' : 'dias'}`);
+    setText('campaign-avg', `${formatCurrency(campAvg)}/dia`);
+    setText('normal-avg', `${formatCurrency(normAvg)}/dia`);
+    setText('campaign-count', `${campaignSales.length} ${campaignSales.length === 1 ? 'venda' : 'vendas'}`);
+    setText('normal-count', `${normalSales.length} ${normalSales.length === 1 ? 'venda' : 'vendas'}`);
+
+    const maxAvg = Math.max(campAvg, normAvg, 1);
+    const campBar = document.getElementById('campaign-bar');
+    const normBar = document.getElementById('normal-bar');
+    if (campBar) campBar.style.width = `${Math.max((campAvg / maxAvg) * 100, campAvg > 0 ? 6 : 0)}%`;
+    if (normBar) normBar.style.width = `${Math.max((normAvg / maxAvg) * 100, normAvg > 0 ? 6 : 0)}%`;
+
+    if (foot) {
+      if (campaignSales.length) {
+        const mults = Array.from(new Set(campaignSales.map((s) => Number(s.multiplier || 1)))).sort((a,b) => b-a);
+        const multLabel = mults.map((m) => `x${String(m).replace('.', ',')}`).join(', ');
+        foot.textContent = `Base: ${list.length} vendas registradas (${campaignSales.length} com campanha ${multLabel}). Lift calculado pela média diária.`;
+      } else {
+        foot.textContent = 'Dica: ao registrar uma venda com promoção ativa (x1,5/x2), ela entra no cálculo automaticamente.';
+      }
+    }
+  };
+
   // Tabs de período (menu superior)
   const periodTabs = Array.from(document.querySelectorAll('.period-tab[data-period]'));
   if (periodTabs.length) {
@@ -339,7 +454,9 @@
           item.classList.toggle('active', active);
           item.setAttribute('aria-selected', String(active));
         });
-        renderOverview(tab.dataset.period);
+        currentPeriod = tab.dataset.period || currentPeriod;
+        renderOverview(currentPeriod);
+        renderCampaignImpact(currentPeriod);
         if (sidebar && sidebar.classList.contains('open')) {
           sidebar.classList.remove('open');
           if (sidebarToggle) sidebarToggle.setAttribute('aria-expanded', 'false');
@@ -350,7 +467,9 @@
   }
 
   const initialPeriod = (periodTabs.find((t) => t.classList.contains('active')) || periodTabs[0] || {}).dataset?.period || 'hoje';
+  currentPeriod = initialPeriod;
   renderOverview(initialPeriod);
+  renderCampaignImpact(initialPeriod);
 
   // Dados reutilizados pelos recursos extras do Resumo no dashboard
   window.Senfy.resumo = {
@@ -402,11 +521,11 @@
   const salePointsHint = document.getElementById('sale-points-hint');
 
   let sales = [
-    { id: uid(), customer: 'Maria Silva', date: '2026-11-18T14:32', value: 128.5, points: 12 },
-    { id: uid(), customer: 'João Pereira', date: '2026-11-18T11:05', value: 74.9, points: 5 },
-    { id: uid(), customer: 'Ana Lima', date: '2026-11-17T16:20', value: 210, points: 22 },
-    { id: uid(), customer: 'Carlos Mendes', date: '2026-11-17T09:48', value: 45, points: 2 },
-    { id: uid(), customer: 'Fernanda Costa', date: '2026-11-16T13:15', value: 320, points: 22 }
+    { id: uid(), customer: 'Maria Silva', date: '2026-11-14T14:32', value: 128.5, points: 12, multiplier: 1 },
+    { id: uid(), customer: 'João Pereira', date: '2026-11-18T11:05', value: 189.9, points: 24, multiplier: 2 },
+    { id: uid(), customer: 'Ana Lima', date: '2026-11-15T16:20', value: 130.0, points: 12, multiplier: 1 },
+    { id: uid(), customer: 'Carlos Mendes', date: '2026-11-17T09:48', value: 145.0, points: 24, multiplier: 2 },
+    { id: uid(), customer: 'Fernanda Costa', date: '2026-11-16T13:15', value: 160.0, points: 12, multiplier: 1 }
   ];
 
   const updateSalePoints = () => {
@@ -501,6 +620,7 @@
       salesTableBody.querySelectorAll('.mini i').forEach((bar) => { bar.style.width = bar.dataset.w + '%'; });
     }));
     if (window.Senfy && typeof window.Senfy.onSalesRendered === 'function') window.Senfy.onSalesRendered(sorted);
+    if (typeof renderCampaignImpact === 'function') renderCampaignImpact(currentPeriod);
   };
 
   const loadSalesFromSupabase = async () => {
@@ -520,7 +640,8 @@
             customerPhone: s.customer_phone || '',
             date: s.purchased_at ? new Date(s.purchased_at).toISOString().slice(0, 16) : '',
             value: Number(s.value || 0),
-            points: Number(s.points || 0)
+            points: Number(s.points || 0),
+            multiplier: Number(s.multiplier || 1) || 1
           }));
           renderSales();
         }
@@ -550,7 +671,8 @@
         customer: formatCustomerName(saleCustomerInput.value),
         date: saleDateInput.value,
         value: parseFloat(saleValueInput.value),
-        points: calculatePointsForValue(saleValueInput.value)
+        points: calculatePointsForValue(saleValueInput.value),
+        multiplier: Number(promoMultiplier || 1)
       };
       if (!payload.customer || !payload.date || Number.isNaN(payload.value) || !findRuleForValue(payload.value)) {
         updateSalePoints();
@@ -560,27 +682,31 @@
       if (sb) {
         try {
           const storeId = getStoreId();
+          const base = {
+            customer_name: payload.customer,
+            value: payload.value,
+            points: payload.points,
+            purchased_at: new Date(payload.date).toISOString()
+          };
+          const withMult = { ...base, multiplier: payload.multiplier };
           if (id) {
-            let uq = sb.from('sales').update({
-              customer_name: payload.customer,
-              value: payload.value,
-              points: payload.points,
-              purchased_at: new Date(payload.date).toISOString()
-            }).eq('id', id);
+            let uq = sb.from('sales').update(withMult).eq('id', id);
             if (storeId) uq = uq.eq('store_id', storeId);
-            const { error } = await uq;
+            let { error } = await uq;
+            if (error) {
+              let uq2 = sb.from('sales').update(base).eq('id', id);
+              if (storeId) uq2 = uq2.eq('store_id', storeId);
+              ({ error } = await uq2);
+            }
             if (error) throw error;
             sales = sales.map((sale) => (sale.id === id ? { ...sale, ...payload } : sale));
           } else {
-            const { data, error } = await sb.from('sales').insert({
-              store_id: storeId || null,
-              customer_name: payload.customer,
-              value: payload.value,
-              points: payload.points,
-              purchased_at: new Date(payload.date).toISOString()
-            }).select('*').single();
-            if (error) throw error;
-            sales.push({ id: data.id, ...payload });
+            let res = await sb.from('sales').insert({ store_id: storeId || null, ...withMult }).select('*').single();
+            if (res.error) {
+              res = await sb.from('sales').insert({ store_id: storeId || null, ...base }).select('*').single();
+            }
+            if (res.error) throw res.error;
+            sales.push({ id: res.data.id, ...payload, multiplier: Number(res.data.multiplier || payload.multiplier || 1) });
           }
         } catch (err) {
           if (id) sales = sales.map((sale) => (sale.id === id ? { ...sale, ...payload } : sale));
@@ -592,6 +718,7 @@
       }
       renderSales();
       resetSaleForm();
+      if (typeof renderCampaignImpact === 'function') renderCampaignImpact(currentPeriod);
     });
 
     saleCancel.addEventListener('click', resetSaleForm);
